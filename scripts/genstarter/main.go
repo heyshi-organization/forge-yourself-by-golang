@@ -74,8 +74,8 @@ func run(check bool) error {
 			}
 			return nil
 		}
-		if strings.HasSuffix(p, "_test.go") || strings.HasPrefix(d.Name(), ".") {
-			return nil // reference 自身のテストは starter に入れない
+		if strings.HasSuffix(p, "_test.go") || strings.HasPrefix(d.Name(), ".") || rel == "README.md" {
+			return nil // reference 自身のテストと README は starter に入れない(starter には自分の README がある)
 		}
 		src, err := os.ReadFile(p)
 		if err != nil {
