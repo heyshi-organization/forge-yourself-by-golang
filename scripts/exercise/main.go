@@ -57,6 +57,7 @@ func main() {
 	useReference := flag.Bool("reference", false, "starter ではなく reference(完成形)で実行する")
 	verify := flag.Bool("verify", false, "すべての課題の受け入れテストが reference で通ることを確かめる(CI 用)")
 	noRace := flag.Bool("norace", false, "データ競合の検出(-race)を使わない(cgo が使えない環境向け)")
+	checkOrder := flag.Bool("check-order", false, "課題 N が「課題 N-1 までを実装した starter」で通ることを確かめる(教材の検査用)")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "使い方: go run ./scripts/exercise [課題番号] [-reference] [-verify] [-norace]")
 	}
@@ -76,6 +77,8 @@ func main() {
 	r := &runner{race: !*noRace && raceAvailable()}
 
 	switch {
+	case *checkOrder:
+		os.Exit(r.checkOrder())
 	case *verify:
 		os.Exit(r.verifyAll())
 	case len(positional) == 0:
@@ -211,6 +214,52 @@ func (r *runner) verifyAll() int {
 			if code := r.mutationSelfTest(); code != 0 {
 				failed++
 			}
+		}
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
+// checkOrder は、課題を番号順に進めたときに、各課題がそれより前の課題だけに依存していることを確かめる。
+// 課題 N のテストを、「課題 N までは完成形・それ以降は未実装」の starter で実行する。
+func (r *runner) checkOrder() int {
+	tmp, err := os.MkdirTemp("", "forge-order-")
+	if err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	defer os.RemoveAll(tmp)
+	failed := 0
+	prev := "starter" // 1つ前の課題までを実装した starter
+	for _, c := range chapters {
+		if c.kind != "test" {
+			continue
+		}
+		// 実装する前は、課題のテストが失敗すること(テストが空振りしていないこと)
+		if ok, _, err := r.runTests(c, prev, false); err != nil || ok {
+			fmt.Printf("❌ 課題%s: 実装する前の starter でテストが通ってしまう(テストが何も確かめていない?) %v\n", c.id, err)
+			failed++
+		}
+		dir := filepath.Join(tmp, "ex"+c.id)
+		prev = dir
+		gen := exec.Command("go", "run", "./scripts/genstarter", "-upto", strings.TrimLeft(c.id, "0"), "-out", dir)
+		if out, err := gen.CombinedOutput(); err != nil {
+			fmt.Printf("❌ 課題%s: starter を生成できません: %v\n%s", c.id, err, out)
+			failed++
+			continue
+		}
+		ok, notImpl, err := r.runTests(c, dir, false)
+		switch {
+		case err != nil:
+			fmt.Printf("❌ 課題%s: %v\n", c.id, err)
+			failed++
+		case !ok:
+			fmt.Printf("❌ 課題%s: 課題%sまでを実装した状態で通りません(後の課題に依存している?)未実装の箇所に到達=%v\n", c.id, c.id, notImpl)
+			failed++
+		default:
+			fmt.Printf("✅ 課題%s(課題%sまでの実装だけで通る)\n", c.id, c.id)
 		}
 	}
 	if failed > 0 {

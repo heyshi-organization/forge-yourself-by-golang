@@ -13,6 +13,7 @@
 //
 //	go run ./scripts/genstarter          # starter/ を更新する
 //	go run ./scripts/genstarter -check   # starter/ が最新か確かめる(CI 用。差分があれば失敗)
+//	go run ./scripts/genstarter -upto 05 -out /tmp/x  # 課題05までは完成形のまま残した starter を作る(課題の順番の検査用)
 //
 // starter にしか無いファイル(README や、学習者が書くテストの雛形など)には触らない。
 package main
@@ -36,17 +37,23 @@ import (
 
 const (
 	referenceDir = "reference"
-	starterDir   = "starter"
 	notimplPath  = "example.com/rps/internal/notimpl"
 )
 
 var (
-	markerRe = regexp.MustCompile(`^\s*(//|--|#) @starter-(begin|else|end)\b`)
+	starterDir = "starter"
+	upto       = 0 // この番号以下の課題は、完成形のコードを残す
+)
+
+var (
+	markerRe = regexp.MustCompile(`^\s*(//|--|#) @starter-(begin|else|end)\b(?: ex([0-9]+))?`)
 	lineRe   = regexp.MustCompile(`^(\s*)(//|--|#)\|( ?)(.*)$`)
 )
 
 func main() {
 	check := flag.Bool("check", false, "starter/ が最新か確かめるだけで、書き換えない")
+	flag.StringVar(&starterDir, "out", starterDir, "出力先のディレクトリ")
+	flag.IntVar(&upto, "upto", 0, "この番号以下の課題は、完成形のコードを残す")
 	flag.Parse()
 	if err := run(*check); err != nil {
 		fmt.Fprintln(os.Stderr, "genstarter:", err)
@@ -90,7 +97,9 @@ func run(check bool) error {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
-		fmt.Println("更新:", dst)
+		if upto == 0 {
+			fmt.Println("更新:", dst)
+		}
 		return os.WriteFile(dst, out, 0o644)
 	})
 	if err != nil {
@@ -124,7 +133,7 @@ func replaceMarkers(src string) (string, bool, error) {
 		inReference
 		inStarter
 	)
-	state, changed := outside, false
+	state, changed, keep := outside, false, false
 	for i, line := range lines {
 		m := markerRe.FindStringSubmatch(line)
 		kind := ""
@@ -133,7 +142,12 @@ func replaceMarkers(src string) (string, bool, error) {
 		}
 		switch {
 		case kind == "begin" && state == outside:
-			state, changed = inReference, true
+			n, _ := strconv.Atoi(m[3])
+			state, changed, keep = inReference, true, n != 0 && n <= upto
+		case state == inReference && keep && kind == "":
+			b.WriteString(line) // 完成形のまま残す課題
+		case state == inStarter && keep && kind == "":
+			// 完成形を残すので、starter のコードは捨てる
 		case kind == "else" && state == inReference:
 			state = inStarter
 		case kind == "end" && state == inStarter:
