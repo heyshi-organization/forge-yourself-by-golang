@@ -193,6 +193,7 @@ func (s *SQLite) List(ctx context.Context, f ListFilter) (page.Page[domain.Repos
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM provisioning_requests`+where, args...).Scan(&total); err != nil {
 		return page.Page[domain.RepositoryRequest]{}, err
 	}
+	//nolint:gosec // 連結しているのは定数と条件の形だけ。値はすべてプレースホルダ(?)で渡している
 	rows, err := s.db.QueryContext(ctx, `SELECT `+selectColumns+` FROM provisioning_requests`+where+
 		` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...)
 	if err != nil {
@@ -263,6 +264,7 @@ func (s *SQLite) FindStale(ctx context.Context, statuses []domain.RequestStatus,
 		args = append(args, string(st))
 	}
 	args = append(args, formatTime(olderThan))
+	//nolint:gosec // 連結しているのは定数と "?" の並びだけ。値はすべてプレースホルダで渡している
 	rows, err := s.db.QueryContext(ctx, `SELECT `+selectColumns+` FROM provisioning_requests
 		WHERE status IN (`+placeholders+`) AND updated_at < ? ORDER BY updated_at, id`, args...)
 	if err != nil {

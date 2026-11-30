@@ -178,7 +178,7 @@ func Issues(err error) []FieldIssue {
 	var issues []FieldIssue
 	var walk func(error)
 	walk = func(err error) {
-		switch e := err.(type) {
+		switch e := err.(type) { //nolint:errorlint // ラップの連鎖を自分でたどるので、ここでは型スイッチを使う
 		case nil:
 			return
 		case *FieldError:

@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Go の依存(モジュールごと)
+  - package-ecosystem: gomod
+    directories: [/, /reference, /starter, /security-labs]
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      go-modules:
+        update-types: [minor, patch]
+    # 公開直後のバージョンは避ける(悪意あるリリースへの対策)
+    cooldown:
+      default-days: 3
+    labels: [dependencies]
+
+  # GitHub Actions 自体の依存(SHA 固定したものも更新してくれる)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ['*']
+    cooldown:
+      default-days: 3
+    labels: [dependencies, github-actions]

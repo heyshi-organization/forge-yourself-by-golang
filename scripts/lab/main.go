@@ -155,7 +155,7 @@ func install(lab, dst, variant string) error {
 		}
 	}
 	copies := map[string]string{
-		filepath.Join(labsDir, lab, variant, "app.go.txt"):   filepath.Join(dst, "app.go"),
+		filepath.Join(labsDir, lab, variant, "app.go.txt"):  filepath.Join(dst, "app.go"),
 		filepath.Join(labsDir, lab, "security_test.go.txt"): filepath.Join(dst, "security_test.go"),
 	}
 	for src, to := range copies {
@@ -201,7 +201,7 @@ func verify() error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	var failed []string
 	for _, l := range all {
 		vuln := filepath.Join(tmp, "v", l)

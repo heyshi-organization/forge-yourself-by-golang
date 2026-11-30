@@ -1,0 +1,138 @@
+name: CI
+
+# Pull Request と main への push で、品質を自動で検査する。
+# このワークフローの失敗は、PR の品質ゲートとして扱う(docs/ci-cd.md)。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# トップレベルは権限なし。必要な権限は job ごとに最小限で付ける。
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: 品質検査(フォーマット・vet・テスト・教材の整合性)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: フォーマット検査(gofmt -l)
+        run: |
+          unformatted=$(gofmt -l scripts reference starter)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt されていないファイルがあります:"; echo "$unformatted"; exit 1
+          fi
+      - name: go.mod の整合性(go mod tidy の差分・go mod verify)
+        run: |
+          for dir in . reference; do
+            (cd "$dir" && go mod tidy -diff && go mod verify)
+          done
+      - name: 静的検査(go vet)
+        run: |
+          go vet ./...
+          (cd reference && go vet ./...)
+          (cd starter && go vet ./...)
+      - name: テスト + カバレッジ(reference。データ競合の検出つき)
+        run: (cd reference && go test -race -count=1 -coverprofile=../coverage.out ./...)
+      - name: starter が reference から生成したものと一致する(テンプレートのリポジトリだけ)
+        if: github.repository == 'heyshi-organization/forge-yourself-by-golang'
+        run: go run ./scripts/genstarter -check
+      - name: 課題の受け入れテストとミューテーション検査が、完成形で通る
+        run: go run ./scripts/exercise -verify
+      - name: 課題の順番の整合性(課題 N は課題 N までの実装だけで通る)
+        run: go run ./scripts/exercise -check-order
+      - name: セキュリティ演習の健全性(脆弱版は失敗・修正版は合格)
+        run: go run ./scripts/lab verify
+      - name: ワークフローの検査(権限・SHA 固定・インジェクション)
+        run: go run ./scripts/exercise 15 -reference
+      - name: 秘密情報・個人情報の混入検査
+        run: go run ./scripts/checksecrets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage
+          path: coverage.out
+          retention-days: 7
+          if-no-files-found: ignore
+
+  lint:
+    name: Lint(golangci-lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        dir: [., reference]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          working-directory: ${{ matrix.dir }}
+
+  vuln:
+    name: 依存の脆弱性検査(govulncheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
+      # 品質ゲート: 実際に呼ばれるコードに既知の脆弱性があれば失敗する(go.mod の tool で版を固定)
+      - name: govulncheck(reference・scripts)
+        run: |
+          go tool govulncheck ./...
+          go tool govulncheck -C reference ./...
+
+  build:
+    name: リリース用のビルド(クロスコンパイル)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        target: [linux/amd64, linux/arm64, darwin/arm64, windows/amd64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
+      - name: go build(-trimpath・バージョンの埋め込み)
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ github.sha }}
+        run: |
+          export GOOS="${TARGET%/*}" GOARCH="${TARGET#*/}" CGO_ENABLED=0
+          (cd reference && go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/server-$GOOS-$GOARCH" ./cmd/server)
+          ls -l dist/

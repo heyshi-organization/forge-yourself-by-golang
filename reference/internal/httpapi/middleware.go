@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -86,7 +87,7 @@ func WithRecover(logger *slog.Logger) Middleware {
 				if v == nil {
 					return
 				}
-				if v == http.ErrAbortHandler {
+				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
 				writeError(w, r, logger, fmt.Errorf("ハンドラが panic しました: %v", v))
@@ -156,4 +157,3 @@ func WithSecurityHeaders() Middleware {
 
 // newCorrelationID は既定の相関 ID(UUID v4)を作る。
 func newCorrelationID() string { return uuid.NewV4().String() }
-

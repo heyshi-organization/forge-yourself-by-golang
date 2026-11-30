@@ -230,7 +230,7 @@ func (r *runner) checkOrder() int {
 		fmt.Println(err)
 		return 1
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	failed := 0
 	prev := "starter" // 1つ前の課題までを実装した starter
 	for _, c := range chapters {
@@ -294,7 +294,7 @@ func firstLine(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	s := bufio.NewScanner(f)
 	s.Scan()
 	return s.Text(), s.Err()

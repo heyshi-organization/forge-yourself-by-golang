@@ -219,7 +219,7 @@ func HTTPError(status int, message string, headers map[string]string, details ..
 	for k, v := range headers {
 		h.Set(k, v)
 	}
-	req, _ := http.NewRequest(http.MethodPost, "https://api.github.com/fake", nil)
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://api.github.com/fake", nil)
 	resp := &http.Response{StatusCode: status, Status: strconv.Itoa(status) + " " + http.StatusText(status), Header: h, Request: req}
 	e := &gh.ErrorResponse{Response: resp, Message: message}
 	for _, d := range details {
@@ -230,7 +230,7 @@ func HTTPError(status int, message string, headers map[string]string, details ..
 
 // RateLimitError は、go-github がレート制限を検出したときと同じ形のエラー(*gh.RateLimitError)を作る。
 func RateLimitError(reset time.Time) error {
-	req, _ := http.NewRequest(http.MethodPost, "https://api.github.com/fake", nil)
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://api.github.com/fake", nil)
 	resp := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Request: req}
 	return &gh.RateLimitError{
 		Rate:     gh.Rate{Limit: 5000, Remaining: 0, Reset: gh.Timestamp{Time: reset}},

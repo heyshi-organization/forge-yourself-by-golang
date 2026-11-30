@@ -105,7 +105,7 @@ func (r *runner) runMutants(testFile string, verbose bool) (killed, total int, e
 	if err != nil {
 		return 0, 0, err
 	}
-	defer os.RemoveAll(tmpDir)
+	defer func() { _ = os.RemoveAll(tmpDir) }()
 	absTarget, _ := filepath.Abs(targetPath)
 	for i, m := range set.Mutants {
 		if strings.Count(string(original), m.Find) != 1 {

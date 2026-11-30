@@ -43,7 +43,15 @@ func checkWorkflow(path string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	text := string(data)
+	// コメント行は検査しない(「TODO: gofmt -l を足す」のようなコメントで合格しないように)
+	var kept []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			line = ""
+		}
+		kept = append(kept, line)
+	}
+	text := strings.Join(kept, "\n")
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
@@ -85,13 +93,13 @@ func checkWorkflow(path string, w io.Writer) error {
 		}
 	}
 
-	fmt.Fprintf(w, "検査: %s\n", path)
+	_, _ = fmt.Fprintf(w, "検査: %s\n", path)
 	if len(problems) == 0 {
-		fmt.Fprintln(w, "  問題は見つかりませんでした")
+		_, _ = fmt.Fprintln(w, "  問題は見つかりませんでした")
 		return nil
 	}
 	for _, p := range problems {
-		fmt.Fprintln(w, "  - "+p)
+		_, _ = fmt.Fprintln(w, "  - "+p)
 	}
 	return fmt.Errorf("%d 件の問題があります", len(problems))
 }

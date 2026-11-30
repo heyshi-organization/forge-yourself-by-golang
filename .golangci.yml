@@ -1,0 +1,26 @@
+# golangci-lint v2 の設定。ルート(scripts/)と reference/ に同じ設定を使う(reference/.golangci.yml はこのファイルへのリンク)。
+version: "2"
+
+linters:
+  # standard: errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose     # http.Response.Body の閉じ忘れ
+    - errorlint     # errors.Is / errors.As を使わないエラー比較
+    - gosec         # セキュリティ上の問題(SAST の一種)
+    - noctx         # context を渡さない HTTP リクエスト・DB 呼び出し
+    - rowserrcheck  # sql.Rows.Err の確認漏れ
+    - sqlclosecheck # sql.Rows / sql.Stmt の閉じ忘れ
+    - misspell
+  exclusions:
+    rules:
+      # テストでは、エラーを無視する書き方や、一時ファイルの権限を厳しく問わない
+      - path: _test\.go
+        linters: [errcheck, gosec]
+      # scripts/ は教材の開発用ツール。リポジトリの中のファイルを読み書きし、go コマンドを呼ぶのが仕事
+      - path: ^scripts/
+        linters: [gosec, noctx]
+
+formatters:
+  enable:
+    - gofmt

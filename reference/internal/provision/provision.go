@@ -113,7 +113,9 @@ func (p *Resilient) Provision(ctx context.Context, spec domain.RepositorySpec, j
 
 	ambiguousSeen := false
 	repo, err := call(ctx, p, job, "createRepository",
-		func(ctx context.Context) (domain.GitHubRepository, error) { return p.client.CreateRepository(ctx, spec) },
+		func(ctx context.Context) (domain.GitHubRepository, error) {
+			return p.client.CreateRepository(ctx, spec)
+		},
 		func(e *github.APIError) (domain.GitHubRepository, bool, error) {
 			ambiguousSeen = ambiguousSeen || e.Ambiguous()
 			if e.Kind != github.KindConflict || !ambiguousSeen {

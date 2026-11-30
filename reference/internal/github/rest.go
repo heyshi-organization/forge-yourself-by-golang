@@ -41,8 +41,8 @@ func (c *REST) CreateRepository(ctx context.Context, spec domain.RepositorySpec)
 	req := gh.CreateRepositoryRequest{
 		Name:        spec.Name,
 		Description: spec.Description,
-		Private:     gh.Ptr(spec.Visibility == domain.VisibilityPrivate),
-		AutoInit:    gh.Ptr(spec.AutoInit),
+		Private:     new(spec.Visibility == domain.VisibilityPrivate), // Go 1.26 から new に式を渡せる
+		AutoInit:    new(spec.AutoInit),
 	}
 	repo, _, err := c.client.Repositories.Create(ctx, org, req)
 	if err != nil {
@@ -84,6 +84,6 @@ func toDomain(r *gh.Repository) domain.GitHubRepository {
 		ID:        r.GetID(),
 		FullName:  r.GetFullName(),
 		HTMLURL:   r.GetHTMLURL(),
-		CreatedAt: r.GetCreatedAt().Time.UTC(),
+		CreatedAt: r.GetCreatedAt().UTC(),
 	}
 }
