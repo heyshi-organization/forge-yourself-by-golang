@@ -1,0 +1,64 @@
+// 演習04: 入力値検証の不備・Mass Assignment(修正版の例)。
+package lab
+
+import (
+	json "encoding/json/v2"
+	"net/http"
+	"strings"
+	"sync"
+	"unicode/utf8"
+)
+
+// User は保存されるユーザー。IsAdmin はサーバーだけが決めてよい項目。
+type User struct {
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	IsAdmin bool   `json:"isAdmin"`
+}
+
+// Store はユーザーの保存先。
+type Store struct {
+	mu    sync.Mutex
+	Users []User
+}
+
+// signupInput は「利用者が送ってよい項目」だけを持つ、入力専用の型。
+type signupInput struct {
+	Name  *string `json:"name"`
+	Email *string `json:"email"`
+}
+
+// NewHandler は POST /signup でユーザーを登録する。
+func NewHandler(s *Store) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /signup", func(w http.ResponseWriter, r *http.Request) {
+		var in signupInput
+		// 修正1: 入力専用の型に、未知の項目を拒否して読み込む
+		if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in, json.RejectUnknownMembers(true)); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		// 修正2: 値を検証する(許可リスト)
+		if in.Name == nil || in.Email == nil || !validName(*in.Name) || !validEmail(*in.Email) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		// 修正3: 権限など、サーバーが決める項目はサーバーで設定する
+		u := User{Name: *in.Name, Email: *in.Email, IsAdmin: false}
+		s.mu.Lock()
+		s.Users = append(s.Users, u)
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	})
+	return mux
+}
+
+func validName(s string) bool {
+	n := utf8.RuneCountInString(s)
+	return n >= 1 && n <= 50 && !strings.ContainsAny(s, "<>\r\n\t")
+}
+
+func validEmail(s string) bool {
+	local, domain, ok := strings.Cut(s, "@")
+	return ok && local != "" && strings.Contains(domain, ".") && len(s) <= 254 && !strings.ContainsAny(s, " <>\r\n")
+}

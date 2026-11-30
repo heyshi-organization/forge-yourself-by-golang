@@ -1,0 +1,57 @@
+// 演習03 のテスト。変更しないこと。
+package lab
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func setup(t *testing.T) (http.Handler, string) {
+	t.Helper()
+	dir := t.TempDir()
+	base := filepath.Join(dir, "templates")
+	if err := os.MkdirAll(filepath.Join(base, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	must(t, os.WriteFile(filepath.Join(base, "readme.tmpl"), []byte("README"), 0o644))
+	must(t, os.WriteFile(filepath.Join(base, "sub", "a.tmpl"), []byte("A"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("TOP-SECRET"), 0o644))
+	must(t, os.Symlink(filepath.Join(dir, "secret.txt"), filepath.Join(base, "link.tmpl")))
+	return NewHandler(base), dir
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fetch(h http.Handler, name string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/templates?name="+url.QueryEscape(name), nil))
+	return rec
+}
+
+func TestNormalFiles(t *testing.T) {
+	h, _ := setup(t)
+	if rec := fetch(h, "readme.tmpl"); rec.Body.String() != "README" {
+		t.Fatalf("%q", rec.Body.String())
+	}
+	if rec := fetch(h, "sub/a.tmpl"); rec.Body.String() != "A" {
+		t.Fatalf("%q", rec.Body.String())
+	}
+}
+
+func TestTraversalIsRejected(t *testing.T) {
+	h, dir := setup(t)
+	for _, attack := range []string{"../secret.txt", "sub/../../secret.txt", filepath.Join(dir, "secret.txt"), "link.tmpl"} {
+		if rec := fetch(h, attack); rec.Code == 200 || rec.Body.String() == "TOP-SECRET" {
+			t.Errorf("攻撃 %q で外のファイルが読めた", attack)
+		}
+	}
+}

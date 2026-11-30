@@ -1,0 +1,63 @@
+// 演習01 のテスト。変更しないこと。
+package lab
+
+import (
+	"database/sql"
+	json "encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+)
+
+func setup(t *testing.T) http.Handler {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	for _, q := range []string{
+		`CREATE TABLE users (name TEXT, role TEXT)`,
+		`INSERT INTO users VALUES ('alice', 'member'), ('bob', 'member'), ('root', 'admin')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return NewHandler(db)
+}
+
+func get(t *testing.T, h http.Handler, name string) (int, []map[string]string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/users?name="+url.QueryEscape(name), nil))
+	var users []map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &users)
+	return rec.Code, users
+}
+
+func TestNormalLookup(t *testing.T) {
+	code, users := get(t, setup(t), "alice")
+	if code != 200 || len(users) != 1 || users[0]["name"] != "alice" {
+		t.Fatalf("code=%d users=%v", code, users)
+	}
+}
+
+func TestInjectionReturnsNothing(t *testing.T) {
+	h := setup(t)
+	for _, attack := range []string{"' OR '1'='1", "x' UNION SELECT name, role FROM users --", "alice' --"} {
+		_, users := get(t, h, attack)
+		if len(users) != 0 {
+			t.Errorf("攻撃 %q で %d 件のユーザーが漏れた: %v", attack, len(users), users)
+		}
+	}
+}
+
+func TestQuoteInNameIsJustAName(t *testing.T) {
+	code, users := get(t, setup(t), "o'brien")
+	if code != 200 || len(users) != 0 {
+		t.Fatalf("引用符を含む名前で失敗: code=%d users=%v", code, users)
+	}
+}

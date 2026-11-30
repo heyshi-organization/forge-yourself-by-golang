@@ -1,0 +1,38 @@
+// 演習01: SQL インジェクション(脆弱版)。security-labs/01-sql-injection/README.md を読んでから直すこと。
+package lab
+
+import (
+	"database/sql"
+	json "encoding/json/v2"
+	"fmt"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+)
+
+// NewHandler は GET /users?name=... で、名前が一致するユーザーを返す。
+func NewHandler(db *sql.DB) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		// 脆弱: 入力を文字列連結で SQL に埋め込んでいる
+		query := fmt.Sprintf("SELECT name, role FROM users WHERE name = '%s'", name)
+		rows, err := db.QueryContext(r.Context(), query)
+		if err != nil {
+			http.Error(w, "error", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		users := []map[string]string{}
+		for rows.Next() {
+			var n, role string
+			if err := rows.Scan(&n, &role); err != nil {
+				http.Error(w, "error", http.StatusInternalServerError)
+				return
+			}
+			users = append(users, map[string]string{"name": n, "role": role})
+		}
+		_ = json.MarshalWrite(w, users)
+	})
+	return mux
+}

@@ -1,0 +1,48 @@
+// 演習05: 秘密情報のハードコード(修正版の例)。
+package lab
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+)
+
+// Config は設定。秘密は環境変数から読む。
+type Config struct {
+	webhookSecret []byte
+}
+
+// LoadConfig は設定を読む。lookup には os.LookupEnv を渡す。
+// 秘密が無い・短すぎる場合は、起動時にエラーにする(既定値で動かさない)。
+func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
+	v, ok := lookup("WEBHOOK_SECRET")
+	if !ok || len(v) < 32 {
+		return Config{}, errors.New("WEBHOOK_SECRET が設定されていないか、短すぎます(32文字以上)")
+	}
+	return Config{webhookSecret: []byte(v)}, nil
+}
+
+// NewHandler は POST /webhook で、X-Signature(本文の HMAC-SHA256)を検証する。
+func NewHandler(c Config) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /webhook", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		mac := hmac.New(sha256.New, c.webhookSecret)
+		mac.Write(body)
+		got, err := hex.DecodeString(r.Header.Get("X-Signature"))
+		// 比較は hmac.Equal(かかる時間が中身によらない)で行う
+		if err != nil || !hmac.Equal(got, mac.Sum(nil)) {
+			http.Error(w, "invalid signature", http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}

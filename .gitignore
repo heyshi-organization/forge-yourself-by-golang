@@ -39,4 +39,3 @@ data/
 *.sqlite-*
 /coverage/
 /.exercise-tmp/
-/lab-workspace/

@@ -1,0 +1,34 @@
+// 演習07: 認可の欠如・IDOR(修正版の例)。
+package lab
+
+import (
+	"net/http"
+)
+
+// Note はメモ。Owner だけが読める。
+type Note struct {
+	ID    string
+	Owner string
+	Body  string
+}
+
+// NewHandler は GET /notes/{id} でメモを返す。
+func NewHandler(notes map[string]Note) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /notes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		user := r.Header.Get("X-User")
+		if user == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		n, ok := notes[r.PathValue("id")]
+		// 修正: サーバー側で「このユーザーがこのメモを読めるか」を確かめる。
+		// 他人のメモは「存在しない」と同じ 404 にして、存在するかどうかも漏らさない
+		if !ok || n.Owner != user {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(n.Body))
+	})
+	return mux
+}

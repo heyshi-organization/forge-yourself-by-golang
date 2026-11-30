@@ -1,0 +1,37 @@
+// 演習06 のテスト。変更しないこと。
+package lab
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type brokenRepo struct{}
+
+func (brokenRepo) Find(context.Context, string) (string, error) {
+	return "", errors.New(`sqlite: open /srv/app/data/prod.sqlite: SELECT * FROM items WHERE id = '1': database is locked (host db-internal-01)`)
+}
+
+func TestInternalDetailsAreNotReturned(t *testing.T) {
+	var logs bytes.Buffer
+	h := NewHandler(brokenRepo{}, slog.New(slog.NewTextHandler(&logs, nil)))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/items/1", nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("code=%d", rec.Code)
+	}
+	for _, leaked := range []string{"/srv/app", "SELECT", "db-internal-01", "sqlite"} {
+		if strings.Contains(rec.Body.String(), leaked) {
+			t.Errorf("応答に内部情報 %q が含まれている: %q", leaked, rec.Body.String())
+		}
+	}
+	if !strings.Contains(logs.String(), "database is locked") {
+		t.Error("原因がログに残っていない(調査できない)")
+	}
+}

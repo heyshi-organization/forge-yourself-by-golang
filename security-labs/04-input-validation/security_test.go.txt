@@ -1,0 +1,47 @@
+// 演習04 のテスト。変更しないこと。
+package lab
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func signup(s *Store, body string) int {
+	rec := httptest.NewRecorder()
+	NewHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(body)))
+	return rec.Code
+}
+
+func TestNormalSignup(t *testing.T) {
+	s := &Store{}
+	if code := signup(s, `{"name":"alice","email":"alice@example.com"}`); code != 201 || len(s.Users) != 1 || s.Users[0].IsAdmin {
+		t.Fatalf("code=%d users=%+v", code, s.Users)
+	}
+}
+
+func TestCannotBecomeAdmin(t *testing.T) {
+	s := &Store{}
+	signup(s, `{"name":"mallory","email":"m@example.com","isAdmin":true}`)
+	for _, u := range s.Users {
+		if u.IsAdmin {
+			t.Fatal("リクエストで管理者になれてしまった(Mass Assignment)")
+		}
+	}
+}
+
+func TestRejectsInvalidInput(t *testing.T) {
+	for _, body := range []string{
+		`{"name":"","email":"a@example.com"}`,
+		`{"name":"<script>","email":"a@example.com"}`,
+		`{"name":"alice","email":"not-an-email"}`,
+		`{"name":"alice"}`,
+		`{"name":"alice","email":"a@example.com","role":"owner"}`,
+	} {
+		s := &Store{}
+		if code := signup(s, body); code != http.StatusBadRequest || len(s.Users) != 0 {
+			t.Errorf("%s: code=%d(400 であるべき) users=%d", body, code, len(s.Users))
+		}
+	}
+}

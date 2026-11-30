@@ -1,0 +1,23 @@
+// 演習02: コマンドインジェクション(脆弱版)。
+package lab
+
+import (
+	"net/http"
+	"os/exec"
+)
+
+// NewHandler は GET /greet?name=... で、外部コマンド echo を使ってあいさつを返す。
+func NewHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /greet", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		// 脆弱: シェル(sh -c)に、入力を連結したコマンド文字列を渡している
+		out, err := exec.CommandContext(r.Context(), "sh", "-c", "echo hello "+name).Output()
+		if err != nil {
+			http.Error(w, "error", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(out)
+	})
+	return mux
+}

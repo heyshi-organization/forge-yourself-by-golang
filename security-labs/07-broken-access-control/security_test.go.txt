@@ -1,0 +1,45 @@
+// 演習07 のテスト。変更しないこと。
+package lab
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+var notes = map[string]Note{
+	"1": {ID: "1", Owner: "alice", Body: "alice の秘密"},
+	"2": {ID: "2", Owner: "bob", Body: "bob のメモ"},
+}
+
+func read(user, id string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/notes/"+id, nil)
+	if user != "" {
+		req.Header.Set("X-User", user)
+	}
+	rec := httptest.NewRecorder()
+	NewHandler(notes).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestOwnerCanRead(t *testing.T) {
+	if rec := read("alice", "1"); rec.Code != 200 || rec.Body.String() != "alice の秘密" {
+		t.Fatalf("%d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOthersCannotRead(t *testing.T) {
+	rec := read("bob", "1")
+	if rec.Code == 200 {
+		t.Fatal("bob が alice のメモを読めた(IDOR)")
+	}
+	if missing := read("bob", "999"); rec.Code != missing.Code {
+		t.Fatalf("他人のメモ(%d)と存在しないメモ(%d)で応答が違う(存在が漏れる)", rec.Code, missing.Code)
+	}
+}
+
+func TestAnonymousCannotRead(t *testing.T) {
+	if rec := read("", "1"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("%d", rec.Code)
+	}
+}

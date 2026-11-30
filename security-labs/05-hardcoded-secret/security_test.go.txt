@@ -1,0 +1,63 @@
+// 演習05 のテスト。変更しないこと。
+package lab
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+const testSecret = "test-only-secret-0123456789abcdef-xyz"
+
+func sign(secret, body string) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte(body))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+func env(m map[string]string) func(string) (string, bool) {
+	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+}
+
+func post(t *testing.T, c Config, body, sig string) int {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(body))
+	req.Header.Set("X-Signature", sig)
+	rec := httptest.NewRecorder()
+	NewHandler(c).ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestSecretComesFromEnvironment(t *testing.T) {
+	c, err := LoadConfig(env(map[string]string{"WEBHOOK_SECRET": testSecret}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := post(t, c, `{"a":1}`, sign(testSecret, `{"a":1}`)); code != http.StatusNoContent {
+		t.Fatalf("環境変数の秘密で署名した本文が受け付けられない: %d", code)
+	}
+}
+
+func TestMissingSecretFailsAtStartup(t *testing.T) {
+	if _, err := LoadConfig(env(map[string]string{})); err == nil {
+		t.Fatal("秘密が無くても起動できてしまう")
+	}
+	if _, err := LoadConfig(env(map[string]string{"WEBHOOK_SECRET": "short"})); err == nil {
+		t.Fatal("短すぎる秘密でも起動できてしまう")
+	}
+}
+
+func TestNoSecretInSource(t *testing.T) {
+	src, err := os.ReadFile("app.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "dummy-hardcoded-secret") {
+		t.Fatal("ソースコードに秘密が残っている")
+	}
+}
