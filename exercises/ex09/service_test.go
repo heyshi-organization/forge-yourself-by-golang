@@ -127,7 +127,9 @@ func TestEx09_Process(t *testing.T) {
 	})
 	t.Run("想定外のエラーは INTERNAL_ERROR で FAILED", func(t *testing.T) {
 		st, prov := store.NewMemory(), okProvisioner()
-		prov.provision = func(domain.RepositorySpec, provision.Job) (provision.Result, error) { return provision.Result{}, errors.New("bug") }
+		prov.provision = func(domain.RepositorySpec, provision.Job) (provision.Result, error) {
+			return provision.Result{}, errors.New("bug")
+		}
 		r, err := service.New(st, prov).Process(ctx, pending(t, st))
 		if err != nil || r.Error == nil || r.Error.Code != string(apperr.CodeInternal) {
 			t.Fatalf("%+v %v", r, err)

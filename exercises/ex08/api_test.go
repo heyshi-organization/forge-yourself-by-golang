@@ -314,7 +314,9 @@ func TestEx08_GetAndList(t *testing.T) {
 	})
 	t.Run("見つからなければ 404", func(t *testing.T) {
 		h := newHarness()
-		h.svc.get = func() (domain.RepositoryRequest, error) { return domain.RepositoryRequest{}, apperr.New(apperr.CodeNotFound) }
+		h.svc.get = func() (domain.RepositoryRequest, error) {
+			return domain.RepositoryRequest{}, apperr.New(apperr.CodeNotFound)
+		}
 		decodeError(t, h.do(http.MethodGet, "/v1/repository-requests/x", "", nil), 404, apperr.CodeNotFound)
 	})
 	t.Run("一覧はクエリを検証してサービスに渡し、items/total/limit/offset を返す", func(t *testing.T) {
@@ -386,7 +388,9 @@ func TestEx08_Server(t *testing.T) {
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		served := make(chan error, 1)
-		go func() { served <- httpapi.Serve(ctx, httpapi.NewServer(ln.Addr().String(), handler), ln, 5*time.Second) }()
+		go func() {
+			served <- httpapi.Serve(ctx, httpapi.NewServer(ln.Addr().String(), handler), ln, 5*time.Second)
+		}()
 
 		got := make(chan string, 1)
 		go func() {
