@@ -326,6 +326,13 @@ func (r *runner) runTests(c chapter, module string, verbose bool) (passed, notIm
 	if err != nil {
 		return false, false, err
 	}
+	// macOS の一時ディレクトリ(/var → /private/var)のようなシンボリックリンクを解決しておく。
+	// go コマンドが使う実際のパスと、overlay のパスが食い違うと、overlay が黙って無視される
+	if abs, err := filepath.Abs(module); err == nil {
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			module = real
+		}
+	}
 	o := overlay{Replace: map[string]string{}}
 	var pkgs []string
 	for target, files := range byTarget {
@@ -374,6 +381,9 @@ func (r *runner) runTests(c chapter, module string, verbose bool) (passed, notIm
 	runErr := cmd.Run()
 	if _, ok := errors.AsType[*exec.ExitError](runErr); runErr != nil && !ok {
 		return false, false, runErr
+	}
+	if strings.Contains(out.String(), "[no test files]") || strings.Contains(out.String(), "no tests to run") {
+		return false, false, errors.New("受け入れテストが実行されませんでした(overlay が効いていない)")
 	}
 	return runErr == nil, strings.Contains(out.String(), "未実装です"), nil
 }
