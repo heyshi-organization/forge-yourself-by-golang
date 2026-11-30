@@ -32,3 +32,11 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# forge-yourself-by-golang
+data/
+*.sqlite
+*.sqlite-*
+/coverage/
+/.exercise-tmp/
+/lab-workspace/
