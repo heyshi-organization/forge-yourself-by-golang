@@ -71,8 +71,14 @@ func WithClock(c clock.Clock) Option { return func(s *Service) { s.clock = c } }
 // WithIDs は ID の生成を差し替える(既定 ids.UUID)。
 func WithIDs(g ids.Generator) Option { return func(s *Service) { s.ids = g } }
 
-// WithLogger はログの出力先を設定する(既定 何も出さない)。
-func WithLogger(l *slog.Logger) Option { return func(s *Service) { s.logger = l } }
+// WithLogger はログの出力先を設定する(既定、または nil なら何も出さない)。
+func WithLogger(l *slog.Logger) Option {
+	return func(s *Service) {
+		if l != nil {
+			s.logger = l
+		}
+	}
+}
 
 // WithLease は、PROCESSING / PENDING のまま放置された要求を「中断された」とみなすまでの時間(既定 5分)。
 func WithLease(d time.Duration) Option { return func(s *Service) { s.lease = d } }
@@ -200,7 +206,7 @@ func (s *Service) finalize(ctx context.Context, processing domain.RepositoryRequ
 //| 	panic(notimpl.Ex("09"))
 //| }
 //|
-//| // WithLogger はログの出力先を設定する(既定 何も出さない)。
+//| // WithLogger はログの出力先を設定する(既定、または nil なら何も出さない)。
 //| func WithLogger(l *slog.Logger) Option {
 //| 	panic(notimpl.Ex("09"))
 //| }

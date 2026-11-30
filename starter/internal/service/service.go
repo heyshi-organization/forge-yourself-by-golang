@@ -72,7 +72,7 @@ func WithIDs(g ids.Generator) Option {
 	panic(notimpl.Ex("09"))
 }
 
-// WithLogger はログの出力先を設定する(既定 何も出さない)。
+// WithLogger はログの出力先を設定する(既定、または nil なら何も出さない)。
 func WithLogger(l *slog.Logger) Option {
 	panic(notimpl.Ex("09"))
 }

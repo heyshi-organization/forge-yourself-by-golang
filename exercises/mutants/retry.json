@@ -1,0 +1,78 @@
+{
+  "target": "internal/retry/retry.go",
+  "package": "internal/retry",
+  "mutants": [
+    {
+      "name": "off-by-one-attempts",
+      "hint": "MaxAttempts=3 なら fn がちょうど3回呼ばれて止まることを確かめていますか?",
+      "find": "if attempt >= opts.Policy.MaxAttempts {",
+      "replace": "if attempt > opts.Policy.MaxAttempts {"
+    },
+    {
+      "name": "attempt-starts-at-zero",
+      "hint": "fn に渡す attempt が 1, 2, 3, ... であること(1始まり)を確かめていますか?",
+      "find": "for attempt := 1; ; attempt++ {",
+      "replace": "for attempt := 0; ; attempt++ {"
+    },
+    {
+      "name": "no-exponential-growth",
+      "hint": "失敗が増えるほど、待ち時間の上限が2倍ずつ増えること(Backoff の 1回目・2回目・3回目)を確かめていますか?",
+      "find": "ceiling *= 2",
+      "replace": "ceiling *= 1"
+    },
+    {
+      "name": "no-max-delay-cap",
+      "hint": "待ち時間が MaxDelay で頭打ちになること(大きな試行番号のとき)を確かめていますか?",
+      "find": "ceiling = min(ceiling, p.MaxDelay)",
+      "replace": "ceiling = max(ceiling, p.MaxDelay/2)"
+    },
+    {
+      "name": "no-jitter",
+      "hint": "乱数(Random)の値で待ち時間が変わること(Random が 0 なら 0)を確かめていますか?",
+      "find": "return time.Duration(float64(ceiling) * random())",
+      "replace": "return time.Duration(float64(ceiling))"
+    },
+    {
+      "name": "retries-non-retryable-errors",
+      "hint": "Retryable が false のエラーでは再試行せず、fn が1回しか呼ばれないことを確かめていますか?",
+      "find": "if !opts.Retryable(err) {",
+      "replace": "if false && !opts.Retryable(err) {"
+    },
+    {
+      "name": "wraps-non-retryable-errors",
+      "hint": "再試行できないエラーは *ExhaustedError で包まず、元のエラーそのものが返ることを確かめていますか?",
+      "find": "if !opts.Retryable(err) {\n\t\t\treturn zero, err\n",
+      "replace": "if !opts.Retryable(err) {\n\t\t\treturn zero, &ExhaustedError{Attempts: attempt, Last: err}\n"
+    },
+    {
+      "name": "loses-last-error",
+      "hint": "*ExhaustedError の Last に「最後の」エラーが入っていること(errors.Is でたどれること)を確かめていますか?",
+      "find": "return zero, &ExhaustedError{Attempts: attempt, Last: err}",
+      "replace": "return zero, &ExhaustedError{Attempts: attempt, Last: errors.New(\"retry failed\")}"
+    },
+    {
+      "name": "ignores-delay-hint",
+      "hint": "DelayHint があれば、Backoff ではなくヒントの時間だけ待つことを確かめていますか?",
+      "find": "delay = hint",
+      "replace": "_ = hint"
+    },
+    {
+      "name": "waits-too-long",
+      "hint": "待つべき時間が MaxDelay を超えるなら、待たずに元のエラーを返すことを確かめていますか?",
+      "find": "if delay > opts.Policy.MaxDelay {",
+      "replace": "if delay > 1000*opts.Policy.MaxDelay {"
+    },
+    {
+      "name": "no-onretry-callback",
+      "hint": "再試行のたびに OnRetry が(試行番号・待ち時間・エラーつきで)呼ばれることを確かめていますか?",
+      "find": "opts.OnRetry(attempt, delay, err)",
+      "replace": "_ = attempt"
+    },
+    {
+      "name": "ignores-context-while-waiting",
+      "hint": "待っている間に ctx がキャンセルされたら、待ち時間の途中でもすぐに戻ることを確かめていますか?",
+      "find": "case <-ctx.Done():",
+      "replace": "case <-make(chan struct{}):"
+    }
+  ]
+}
