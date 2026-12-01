@@ -1,0 +1,40 @@
+// 演習01: SQL インジェクション(修正版の例)。
+package lab
+
+import (
+	"database/sql"
+	json "encoding/json/v2"
+	"net/http"
+
+	_ "modernc.org/sqlite"
+)
+
+// NewHandler は GET /users?name=... で、名前が一致するユーザーを返す。
+func NewHandler(db *sql.DB) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		// 修正: 値はプレースホルダ(?)で渡す。SQL の構造と値が分かれるので、値が SQL として解釈されない
+		rows, err := db.QueryContext(r.Context(), "SELECT name, role FROM users WHERE name = ?", name)
+		if err != nil {
+			http.Error(w, "error", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+		users := []map[string]string{}
+		for rows.Next() {
+			var n, role string
+			if err := rows.Scan(&n, &role); err != nil {
+				http.Error(w, "error", http.StatusInternalServerError)
+				return
+			}
+			users = append(users, map[string]string{"name": n, "role": role})
+		}
+		if err := rows.Err(); err != nil {
+			http.Error(w, "error", http.StatusInternalServerError)
+			return
+		}
+		_ = json.MarshalWrite(w, users)
+	})
+	return mux
+}

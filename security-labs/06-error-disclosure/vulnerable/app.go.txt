@@ -1,0 +1,28 @@
+// 演習06: エラー情報の過剰な公開(脆弱版)。
+package lab
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+)
+
+// Repo はデータの取得元(テストで障害を起こす)。
+type Repo interface {
+	Find(ctx context.Context, id string) (string, error)
+}
+
+// NewHandler は GET /items/{id} で項目を返す。
+func NewHandler(repo Repo, logger *slog.Logger) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := repo.Find(r.Context(), r.PathValue("id"))
+		if err != nil {
+			// 脆弱: 内部のエラー(DB のパス・SQL・ホスト名など)を、そのまま利用者に返している
+			http.Error(w, "internal error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(v))
+	})
+	return mux
+}

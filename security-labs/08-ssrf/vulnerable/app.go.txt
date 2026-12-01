@@ -1,0 +1,25 @@
+// 演習08: SSRF(脆弱版)。
+package lab
+
+import (
+	"io"
+	"net/http"
+)
+
+// NewHandler は GET /preview?url=... で、指定の URL の内容(先頭 1KiB)を取得して返す。
+// client は外向きの HTTP クライアント(テストで差し替える)。
+func NewHandler(client *http.Client) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /preview", func(w http.ResponseWriter, r *http.Request) {
+		// 脆弱: 利用者が指定した URL に、サーバーからそのままアクセスしている
+		// (社内のサービスや、クラウドのメタデータ http://169.254.169.254/ にも届いてしまう)
+		resp, err := client.Get(r.URL.Query().Get("url"))
+		if err != nil {
+			http.Error(w, "fetch failed", http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(w, io.LimitReader(resp.Body, 1024))
+	})
+	return mux
+}

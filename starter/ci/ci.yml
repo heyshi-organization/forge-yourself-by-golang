@@ -1,0 +1,26 @@
+# 課題15: 自分の CI ワークフローを完成させる(docs/exercises/15-ci-cd-and-release.md)。
+# 検査: go run ./scripts/exercise 15
+#
+# この雛形は、わざと「危険・不十分」な状態にしてある。検査の出力を見て、1つずつ直すこと。
+# TODO(ex15): 次の問題をすべて直す
+#   - permissions(最小権限)
+#   - Action を 40桁のコミット SHA で固定する(gh api で自分で調べる)
+#   - actions/checkout の persist-credentials: false
+#   - timeout-minutes
+#   - setup-go は go-version-file で Go のバージョンを指定する
+#   - 品質ゲートのステップ: gofmt -l / go vet / golangci-lint / go test -race / go mod tidy(-diff)か go mod verify / govulncheck
+name: Learner CI
+
+on:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: cd starter && go build ./...
+      # TODO(ex15): 品質ゲートのステップを追加する

@@ -1,0 +1,31 @@
+// 演習06: エラー情報の過剰な公開(修正版の例)。
+package lab
+
+import (
+	"context"
+	"crypto/rand"
+	"log/slog"
+	"net/http"
+)
+
+// Repo はデータの取得元(テストで障害を起こす)。
+type Repo interface {
+	Find(ctx context.Context, id string) (string, error)
+}
+
+// NewHandler は GET /items/{id} で項目を返す。
+func NewHandler(repo Repo, logger *slog.Logger) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := repo.Find(r.Context(), r.PathValue("id"))
+		if err != nil {
+			// 修正: 詳細はログにだけ出し、利用者には定型文と、ログと突き合わせるための ID だけを返す
+			ref := rand.Text()[:12]
+			logger.ErrorContext(r.Context(), "項目の取得に失敗", "ref", ref, "err", err)
+			http.Error(w, "内部エラーが発生しました(問い合わせ番号: "+ref+")", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(v))
+	})
+	return mux
+}

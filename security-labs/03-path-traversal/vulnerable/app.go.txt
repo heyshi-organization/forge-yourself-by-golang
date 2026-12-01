@@ -1,0 +1,24 @@
+// 演習03: パストラバーサル(脆弱版)。
+package lab
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+// NewHandler は GET /templates?name=... で、baseDir の中のテンプレートファイルを返す。
+func NewHandler(baseDir string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /templates", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		// 脆弱: filepath.Join は ".." を解決するので、baseDir の外のファイルも指せてしまう
+		data, err := os.ReadFile(filepath.Join(baseDir, name))
+		if err != nil {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(data)
+	})
+	return mux
+}

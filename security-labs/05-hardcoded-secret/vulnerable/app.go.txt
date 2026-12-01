@@ -1,0 +1,38 @@
+// 演習05: 秘密情報のハードコード(脆弱版)。
+// ※ ここの値は演習用のダミー。本物の秘密情報は、どんな形でもコードに書かないこと。
+package lab
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+)
+
+// 脆弱: 署名の鍵がソースコードに書かれている(リポジトリを読める人は誰でも署名を偽造できる)
+const webhookSecret = "dummy-hardcoded-secret-for-lab-only"
+
+// Config は設定。
+type Config struct{}
+
+// LoadConfig は設定を読む。lookup には os.LookupEnv を渡す。
+func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
+	return Config{}, nil
+}
+
+// NewHandler は POST /webhook で、X-Signature(本文の HMAC-SHA256)を検証する。
+func NewHandler(_ Config) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /webhook", func(w http.ResponseWriter, r *http.Request) {
+		body := make([]byte, 1024)
+		n, _ := r.Body.Read(body)
+		mac := hmac.New(sha256.New, []byte(webhookSecret))
+		mac.Write(body[:n])
+		if hex.EncodeToString(mac.Sum(nil)) != r.Header.Get("X-Signature") {
+			http.Error(w, "invalid signature", http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}

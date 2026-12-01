@@ -1,0 +1,67 @@
+// 演習08 のテスト。変更しないこと。
+package lab
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// fakeTransport は、外への通信の代わりに、ホスト名ごとに決めた応答を返す(実際のネットワークには出ない)。
+type fakeTransport struct{ hits []string }
+
+func (f *fakeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.hits = append(f.hits, req.URL.Host)
+	body := "public content"
+	switch req.URL.Hostname() {
+	case "169.254.169.254":
+		body = "CLOUD-METADATA-CREDENTIALS"
+	case "localhost", "127.0.0.1", "internal.example":
+		body = "INTERNAL-ADMIN-PAGE"
+	case "evil.example":
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"http://169.254.169.254/latest/meta-data/"}},
+			Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+	}
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+}
+
+func preview(target string) (*httptest.ResponseRecorder, *fakeTransport) {
+	ft := &fakeTransport{}
+	rec := httptest.NewRecorder()
+	NewHandler(&http.Client{Transport: ft}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/preview?url="+url.QueryEscape(target), nil))
+	return rec, ft
+}
+
+func TestAllowedHostWorks(t *testing.T) {
+	rec, _ := preview("https://api.github.com/repos/golang/go")
+	if rec.Code != 200 || rec.Body.String() != "public content" {
+		t.Fatalf("%d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestInternalTargetsAreBlocked(t *testing.T) {
+	for _, target := range []string{
+		"http://169.254.169.254/latest/meta-data/",
+		"http://localhost:8080/admin",
+		"http://127.0.0.1/",
+		"https://internal.example/",
+		"https://api.github.com@internal.example/",
+		"file:///etc/passwd",
+	} {
+		rec, _ := preview(target)
+		if strings.Contains(rec.Body.String(), "METADATA") || strings.Contains(rec.Body.String(), "INTERNAL") || rec.Code == 200 {
+			t.Errorf("%s に届いてしまった: %d %q", target, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestRedirectToInternalIsBlocked(t *testing.T) {
+	// 許可リストに入っていないホスト経由のリダイレクトは、最初の段階で拒否されるべき
+	rec, ft := preview("https://evil.example/redirect")
+	if strings.Contains(rec.Body.String(), "METADATA") {
+		t.Fatalf("リダイレクトで内部に届いた: hits=%v", ft.hits)
+	}
+}

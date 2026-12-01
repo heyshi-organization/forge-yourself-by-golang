@@ -1,0 +1,40 @@
+// 演習02 のテスト。変更しないこと。
+package lab
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func greet(name string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	NewHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/greet?name="+url.QueryEscape(name), nil))
+	return rec
+}
+
+func TestNormalGreeting(t *testing.T) {
+	rec := greet("gopher")
+	if rec.Code != 200 || rec.Body.String() != "hello gopher\n" {
+		t.Fatalf("code=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestInjectionDoesNotRunAnotherCommand(t *testing.T) {
+	for _, attack := range []string{"x; echo PWNED", "x && echo PWNED", "$(echo PWNED)", "`echo PWNED`", "x | echo PWNED"} {
+		rec := greet(attack)
+		for _, line := range strings.Split(rec.Body.String(), "\n") {
+			if strings.TrimSpace(line) == "PWNED" || strings.HasSuffix(line, " PWNED") && !strings.Contains(line, "echo") {
+				t.Errorf("攻撃 %q で別のコマンドが実行された: %q", attack, rec.Body.String())
+			}
+		}
+	}
+}
+
+func TestRejectsUnexpectedCharacters(t *testing.T) {
+	if rec := greet("a;b"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("記号を含む名前は 400 にすること(許可リスト): code=%d", rec.Code)
+	}
+}

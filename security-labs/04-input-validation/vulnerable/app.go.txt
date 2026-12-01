@@ -1,0 +1,39 @@
+// 演習04: 入力値検証の不備・Mass Assignment(脆弱版)。
+package lab
+
+import (
+	json "encoding/json/v2"
+	"net/http"
+	"sync"
+)
+
+// User は保存されるユーザー。IsAdmin はサーバーだけが決めてよい項目。
+type User struct {
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	IsAdmin bool   `json:"isAdmin"`
+}
+
+// Store はユーザーの保存先。
+type Store struct {
+	mu    sync.Mutex
+	Users []User
+}
+
+// NewHandler は POST /signup でユーザーを登録する。
+func NewHandler(s *Store) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /signup", func(w http.ResponseWriter, r *http.Request) {
+		// 脆弱: 保存用の構造体に、リクエストをそのまま読み込んでいる(isAdmin も設定できてしまう)。検証もしていない
+		var u User
+		if err := json.UnmarshalRead(r.Body, &u); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		s.mu.Lock()
+		s.Users = append(s.Users, u)
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	})
+	return mux
+}
