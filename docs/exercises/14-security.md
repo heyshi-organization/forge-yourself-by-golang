@@ -67,6 +67,28 @@ go tool govulncheck -C starter ./...
 golangci-lint run ./...     # starter/ で。gosec の指摘を読む(.golangci.yml はルートのものを使う)
 ```
 
+### アラートを判断する(トリアージ)
+
+ツールの指摘は「直す」だけでなく、「本当に危ないか」を判断して**理由を付けて閉じる**ことも多い。
+`main` の CodeQL は、`reference/internal/httpapi/middleware.go` の `WithAccessLog` で、**`go/log-injection`(Medium)**を報告する(利用者が送ったパス `r.URL.Path` を、そのままログに書いている)。
+自分のリポジトリの Security → Code scanning でこのアラートを開き、次の順で判断する。
+
+1. **データの流れを読む**: アラートの「Show paths」で、外部入力(source)から危険な処理(sink)までの流れを確かめる
+2. **攻撃を考える**: ログインジェクションは、改行などを入れて**偽のログの行**を作る攻撃。この流れで、偽の行を作れるか?
+3. **実際の処理を調べる**: ログを書くのは `slog.JSONHandler`。値をどうエスケープするかを、ドキュメントとテストで確かめる
+   (例: パスに改行 `%0A` を含めたリクエスト `/v1/repository-requests/a%0A%7B%22level%22:%22ERROR%22%7D` を `httptest` で送り、ログが1行のままかを見る)
+4. **前提が変わったら?**: `slog.TextHandler` に替えたら安全か? ログを JSON ではなく、`fmt.Printf` で書いたら?
+5. **閉じる**: 判断に合う理由を選び、コメントに根拠を書く
+
+| 閉じる理由 | 使うとき |
+|---|---|
+| False positive | ツールの解析が誤っていて、実際には危なくない |
+| Used in tests | テストのコードだけにある |
+| Won't fix | 危ないが、直さないと判断した(理由と、どう補うかを書く) |
+
+**注意**: 指摘を消すためだけのコード(効果のないエスケープなど)を足さない。「なぜ安全か」を説明できないまま閉じない。
+判断が付かないときは、直す側に倒す。
+
 ## 5. 実装対象ファイル
 
 `lab-workspace/<演習>/app.go`(`exercise/*` ブランチ)
@@ -74,6 +96,7 @@ golangci-lint run ./...     # starter/ で。gosec の指摘を読む(.golangci.
 ## 6. 受け入れ条件
 
 取り組んだ演習のテストがすべて通る。各演習で「CodeQL が検出した/しなかった理由」を説明できる。
+`go/log-injection` のアラートを、根拠を書いたコメントを付けて閉じている(または、直す判断をして直している)。
 
 ## 7. テスト方法
 
@@ -96,3 +119,4 @@ golangci-lint run ./...     # starter/ で。gosec の指摘を読む(.golangci.
 3. CodeQL が検出できない脆弱性の例と、その理由は?
 4. govulncheck と npm audit の違いは?
 5. 秘密を push してしまったら、最初に何をする?
+6. `go/log-injection` のアラートを閉じた理由は? その判断が成り立たなくなるのは、コードがどう変わったとき?
